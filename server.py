@@ -340,10 +340,19 @@ def make_handler(sampler):
     return Handler
 
 
+class QuietServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        # Browsers drop keep-alive sockets all the time; don't spam the console.
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, ConnectionAbortedError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
+
 def make_server(port=PORT, sampler=None):
     sampler = sampler or Sampler()
-    server = ThreadingHTTPServer(("127.0.0.1", port), make_handler(sampler))
-    server.daemon_threads = True
+    server = QuietServer(("127.0.0.1", port), make_handler(sampler))
     return server, sampler
 
 

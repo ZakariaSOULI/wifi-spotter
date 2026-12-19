@@ -218,7 +218,8 @@
     letter-spacing: -.03em;
     color: var(--text);
   }
-  .setup-copy { margin: 0 0 22px; max-width: 56ch; color: var(--sub); font-size: 15px; line-height: 1.6; }
+  .setup-copy { margin: 0 0 22px; max-width: 58ch; color: var(--sub); font-size: 15px; line-height: 1.6; }
+  .setup-copy code { font-family: var(--mono); font-size: 13px; color: var(--text); background: var(--surface-2); padding: 2px 5px; border-radius: 4px; }
   .download {
     display: inline-flex; align-items: center; gap: 12px;
     padding: 14px 20px;
@@ -304,22 +305,23 @@
     <p class="setup-kicker">Windows helper required</p>
     <h1 id="setupTitle">See your Wi-Fi signal in real time.</h1>
     <p class="setup-copy">
-      Your browser can't read Wi-Fi signal by itself. Run the free Windows helper once — this page connects
-      to it and starts scanning your connected network every 0.2 seconds.
+      Your browser can't read Wi-Fi signal by itself. Download the free Windows helper and run it once — it
+      opens the scanner at <code>127.0.0.1:8765</code>, showing your connected Wi-Fi name and live RSSI every
+      0.2 seconds. RSSI is radio signal strength, not internet speed.
     </p>
     <a class="download" id="downloadLink" href="https://github.com/ZakariaSOULI/wifi-spotter/releases/latest/download/WiFiSpotter.exe">
       Download for Windows <span aria-hidden="true">↓</span>
     </a>
     <ol class="setup-steps">
-      <li><b>1</b><span><strong>Download and open WiFiSpotter.exe.</strong>Windows 10 or 11. No install and no admin rights.</span></li>
-      <li><b>2</b><span><strong>Keep this tab open.</strong>The helper reads the Wi-Fi name and RSSI from your adapter, and this dashboard starts automatically.</span></li>
+      <li><b>1</b><span><strong>Download and open WiFiSpotter.exe.</strong>Windows 10 or 11. No install and no admin rights. A small console window stays open while it runs.</span></li>
+      <li><b>2</b><span><strong>Use the scanner tab it opens.</strong>The helper reads your Wi-Fi name (SSID) and RSSI from the adapter every 0.2 s. Close the console window to stop.</span></li>
     </ol>
     <p class="setup-small">
-      Already downloaded it? <button type="button" class="link-btn" id="retryBtn">Try again</button>
+      Already running the helper? <a href="http://127.0.0.1:8765/">Open the local scanner</a>
       <span aria-hidden="true"> · </span>
       <a href="https://github.com/ZakariaSOULI/wifi-spotter">Source on GitHub</a>
       <span aria-hidden="true"> · </span>
-      Developers: run <code>python server.py</code>
+      Developers: <code>python server.py</code>
     </p>
   </section>
 
@@ -525,7 +527,6 @@ function showSetup() {
     footer.hidden = true;
   }
   setBadge(false, 'Helper offline');
-  $('retryBtn').textContent = 'Try again';
 }
 
 function showDashboard() {
@@ -651,12 +652,6 @@ async function loop() {
     schedule(OFFLINE_RETRY);
   }
 }
-
-$('retryBtn').addEventListener('click', () => {
-  $('retryBtn').textContent = 'Looking…';
-  clearTimeout(timer);
-  loop();
-});
 
 window.addEventListener('resize', draw);
 window.addEventListener('pagehide', () => clearTimeout(timer));

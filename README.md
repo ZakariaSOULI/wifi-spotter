@@ -11,7 +11,7 @@ Find where your Wi-Fi is strongest. Shows the **connected Wi-Fi network name (SS
 2. It opens `http://127.0.0.1:8765` in your browser and starts scanning.
 3. Walk slowly with the laptop; closer to 0 dBm is stronger (-58 beats -80). Close the console window to stop.
 
-If you open the public GitHub Pages link, it shows the download steps until the helper is running. Once the helper is running on port 8765, the page connects to it directly (or use the helper's `127.0.0.1:8765` tab).
+The public GitHub Pages link is the download / setup page. Browsers block an HTTPS page from reading `http://127.0.0.1`, so the helper opens the working scanner directly at `http://127.0.0.1:8765` (the helper page uses same-origin `/api/stat`). If a browser does allow the hosted page to reach the local helper, it switches to the live dashboard automatically; otherwise use the local tab or the "Open the local scanner" link.
 
 ## Run from source
 
