@@ -3,7 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Wi-Fi spotter</title>
+<title>Wi-Fi spotter — live RSSI finder</title>
+<meta name="description" content="Find the strongest Wi-Fi spot in your house. Live connected network name and RSSI in dBm, scanned every 0.2 seconds.">
+<meta name="theme-color" content="#0d1013">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230d1013'/%3E%3Cg fill='none' stroke='%235fd38d' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M4.5 10a10.5 10.5 0 0 1 15 0'/%3E%3Cpath d='M7.2 13.2a6.8 6.8 0 0 1 9.6 0'/%3E%3Cpath d='M10 16.3a3 3 0 0 1 4 0'/%3E%3C/g%3E%3Ccircle cx='12' cy='19' r='1.1' fill='%235fd38d'/%3E%3C/svg%3E">
 <style>
   :root {
     color-scheme: dark;
@@ -16,6 +19,7 @@
     --sub: #98a4b0;
     --mut: #7d8a96;
     --accent: #5fd38d;
+    --bad: #e5675f;
     --sans: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, sans-serif;
     --display: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, sans-serif;
     --mono: "Cascadia Mono", "Consolas", ui-monospace, "SF Mono", monospace;
@@ -29,6 +33,7 @@
     font: 14px/1.45 var(--sans);
     -webkit-font-smoothing: antialiased;
   }
+  [hidden] { display: none !important; }
   .app {
     width: min(960px, 100%);
     min-height: 100vh;
@@ -36,23 +41,67 @@
     padding: 32px 32px 28px;
     display: flex;
     flex-direction: column;
-    gap: 24px;
+    gap: 22px;
   }
 
   /* Header */
   .top { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
   .brand { display: flex; align-items: center; gap: 10px; font: 500 15px/1 var(--sans); color: var(--text); }
   .brand svg { width: 18px; height: 18px; color: var(--accent); flex: none; }
-  .net {
-    font: 400 13px/1.3 var(--mono);
-    color: var(--sub);
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    max-width: 55%;
-    padding: 6px 10px;
-    border: 1px solid var(--line);
-    border-radius: 8px;
+  .scan-rate {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 11px;
+    border: 1px solid var(--line); border-radius: 999px;
     background: var(--surface);
+    font: 500 12px/1 var(--mono); color: var(--sub);
+    white-space: nowrap;
   }
+  .scan-rate i {
+    width: 7px; height: 7px; border-radius: 50%; flex: none;
+    background: var(--accent);
+    animation: beacon 1.6s ease-out infinite;
+  }
+  .scan-rate.stale { color: var(--bad); border-color: rgba(229, 103, 95, .28); }
+  .scan-rate.stale i { background: var(--bad); animation: none; }
+  @keyframes beacon {
+    0% { box-shadow: 0 0 0 0 rgba(95, 211, 141, .45); }
+    70%, 100% { box-shadow: 0 0 0 6px rgba(95, 211, 141, 0); }
+  }
+
+  /* Dashboard */
+  #dashboard { display: flex; flex-direction: column; gap: 22px; flex: 1 1 auto; }
+  .network-card {
+    display: flex; align-items: center; gap: 14px;
+    padding: 15px 18px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+  .network-icon {
+    width: 42px; height: 42px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 12px;
+    background: rgba(95, 211, 141, .10);
+    border: 1px solid rgba(95, 211, 141, .22);
+    color: var(--accent);
+  }
+  .network-icon svg { width: 22px; height: 22px; display: block; }
+  .network-text { min-width: 0; flex: 1 1 auto; display: flex; flex-direction: column; gap: 5px; }
+  .network-label { font: 400 12px/1.2 var(--sans); color: var(--mut); }
+  .network-name {
+    font: 600 clamp(22px, 3.4vw, 30px)/1.15 var(--display);
+    letter-spacing: -.02em; color: var(--text);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .network-state {
+    flex: none; display: inline-flex; align-items: center; gap: 7px;
+    padding: 7px 10px;
+    border: 1px solid var(--line); border-radius: 999px;
+    color: var(--sub); font: 500 12px/1 var(--mono); white-space: nowrap;
+  }
+  .network-state i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+  .network-state.off { color: var(--bad); border-color: rgba(229, 103, 95, .25); }
+  .network-state.off i { background: var(--bad); }
 
   /* Readout */
   .readout { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 24px 40px; align-items: end; }
@@ -76,10 +125,12 @@
     border: 1px solid var(--line);
     border-radius: 12px;
     padding: 12px 14px;
+    min-width: 0;
   }
   .stat > span { display: block; font: 400 12px/1.2 var(--sans); color: var(--mut); margin-bottom: 8px; white-space: nowrap; }
   .stat b { display: block; font: 500 20px/1 var(--mono); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .stat b i { font: 400 11px/1 var(--mono); color: var(--mut); font-style: normal; margin-left: 3px; }
+  .stat b.stat-text { font-size: 17px; letter-spacing: -.03em; line-height: 1.18; overflow: hidden; text-overflow: ellipsis; }
 
   /* Meter */
   .meter {
@@ -122,12 +173,12 @@
 
   /* Footer */
   footer { display: flex; align-items: center; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
-  .tip { font: 400 12px/1.5 var(--sans); color: var(--mut); }
+  .tip { font: 400 12px/1.5 var(--sans); color: var(--mut); max-width: 60ch; }
   .status { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font: 400 12px/1 var(--mono); color: var(--mut); font-variant-numeric: tabular-nums; }
   .live { display: inline-flex; align-items: center; gap: 6px; color: var(--sub); }
   .live i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); animation: blink 1s ease-in-out infinite alternate; }
-  .live.stale i { background: #e5675f; animation: none; }
-  .live.stale { color: #e5675f; }
+  .live.stale i { background: var(--bad); animation: none; }
+  .live.stale { color: var(--bad); }
   @keyframes blink { from { opacity: 1; } to { opacity: .25; } }
   #status { color: #e5a04a; }
   #status:empty { display: none; }
@@ -151,6 +202,65 @@
   .switch input:checked + .track::after { transform: translateX(14px); background: #0d1013; }
   .switch input:focus-visible + .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 
+  /* Hosted setup card (only shown when the local helper is not running) */
+  .setup {
+    display: flex; flex-direction: column; align-items: flex-start;
+    padding: 34px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+  }
+  .setup-kicker { margin: 0 0 12px; font: 500 12px/1 var(--mono); color: var(--accent); }
+  .setup h1 {
+    margin: 0 0 14px;
+    max-width: 17ch;
+    font: 600 clamp(32px, 5vw, 46px)/1.05 var(--display);
+    letter-spacing: -.03em;
+    color: var(--text);
+  }
+  .setup-copy { margin: 0 0 22px; max-width: 56ch; color: var(--sub); font-size: 15px; line-height: 1.6; }
+  .download {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 14px 20px;
+    border-radius: 12px;
+    background: var(--accent);
+    color: #07110b;
+    font: 600 15px/1 var(--sans);
+    text-decoration: none;
+    transition: transform .15s ease, background .15s ease;
+  }
+  .download:hover { background: #79e0a2; transform: translateY(-1px); }
+  .download:active { transform: translateY(0); }
+  .download:focus-visible, .link-btn:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
+  .download span { font-family: var(--mono); font-size: 14px; }
+  .setup-steps {
+    list-style: none;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 18px;
+    width: 100%;
+    margin: 26px 0 0; padding: 22px 0 0;
+    border-top: 1px solid var(--line);
+  }
+  .setup-steps li { display: flex; gap: 12px; color: var(--mut); font-size: 13.5px; line-height: 1.55; }
+  .setup-steps b {
+    flex: none; width: 24px; height: 24px; margin-top: 1px;
+    display: grid; place-items: center;
+    border-radius: 50%;
+    background: var(--surface-2);
+    border: 1px solid var(--line-strong);
+    color: var(--text);
+    font: 600 11px/1 var(--mono);
+  }
+  .setup-steps strong { display: block; margin-bottom: 2px; color: var(--text); font-weight: 600; }
+  .setup-small { margin: 22px 0 0; color: var(--mut); font-size: 12px; line-height: 1.6; }
+  .setup-small code { font-family: var(--mono); color: var(--sub); background: var(--surface-2); padding: 2px 5px; border-radius: 4px; }
+  .link-btn {
+    padding: 0; border: 0; background: none;
+    color: var(--accent); font: inherit; text-decoration: underline; text-underline-offset: 2px;
+    cursor: pointer;
+  }
+  .setup-small a { color: var(--sub); text-decoration: underline; text-underline-offset: 2px; }
+  .setup-small a:hover { color: var(--text); }
+
   @media (max-width: 800px) {
     .app { padding: 24px 20px; gap: 20px; }
     .readout { grid-template-columns: 1fr; gap: 20px; align-items: start; }
@@ -159,10 +269,16 @@
     .stat b { font-size: 17px; }
     .meta { white-space: normal; }
   }
+  @media (max-width: 620px) {
+    .setup { padding: 26px 22px; }
+    .setup-steps { grid-template-columns: 1fr; gap: 14px; }
+  }
   @media (max-width: 520px) {
     .side { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .dbm { font-size: 72px; }
-    .net { max-width: 50%; }
+    .network-card { padding: 13px 14px; gap: 12px; }
+    .network-icon { width: 38px; height: 38px; }
+    .foot .tip { max-width: none; }
   }
   @media (prefers-reduced-motion: reduce) {
     * { animation: none !important; transition: none !important; }
@@ -170,7 +286,7 @@
 </style>
 </head>
 <body>
-<main class="app">
+<main class="app" id="app" data-mode="connecting">
   <header class="top">
     <div class="brand">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
@@ -181,38 +297,79 @@
       </svg>
       <span>Wi-Fi spotter</span>
     </div>
-    <div class="net" id="net">—</div>
+    <span class="scan-rate stale" id="scanRate"><i></i><span id="scanRateText">Connecting…</span></span>
   </header>
 
-  <section class="readout">
-    <div class="hero">
-      <div class="quality"><i id="qdot"></i><span id="label">Waiting for signal</span></div>
-      <div class="dbm"><span class="num" id="dbm">—</span><span class="unit">dBm</span></div>
-      <div class="meta" id="meta">Reading adapter…</div>
-    </div>
-    <div class="side">
-      <div class="stat"><span>Best</span><b><span id="best">—</span><i>dBm</i></b></div>
-      <div class="stat"><span>Average · 10</span><b><span id="avg">—</span><i>dBm</i></b></div>
-      <div class="stat"><span>Receive</span><b><span id="rx">—</span><i>Mbps</i></b></div>
-      <div class="stat"><span>Transmit</span><b><span id="tx">—</span><i>Mbps</i></b></div>
-    </div>
+  <section class="setup" id="setup" hidden aria-labelledby="setupTitle">
+    <p class="setup-kicker">Windows helper required</p>
+    <h1 id="setupTitle">See your Wi-Fi signal in real time.</h1>
+    <p class="setup-copy">
+      Your browser can't read Wi-Fi signal by itself. Run the free Windows helper once — this page connects
+      to it and starts scanning your connected network every 0.2 seconds.
+    </p>
+    <a class="download" id="downloadLink" href="https://github.com/ZakariaSOULI/wifi-spotter/releases/latest/download/WiFiSpotter.exe">
+      Download for Windows <span aria-hidden="true">↓</span>
+    </a>
+    <ol class="setup-steps">
+      <li><b>1</b><span><strong>Download and open WiFiSpotter.exe.</strong>Windows 10 or 11. No install and no admin rights.</span></li>
+      <li><b>2</b><span><strong>Keep this tab open.</strong>The helper reads the Wi-Fi name and RSSI from your adapter, and this dashboard starts automatically.</span></li>
+    </ol>
+    <p class="setup-small">
+      Already downloaded it? <button type="button" class="link-btn" id="retryBtn">Try again</button>
+      <span aria-hidden="true"> · </span>
+      <a href="https://github.com/ZakariaSOULI/wifi-spotter">Source on GitHub</a>
+      <span aria-hidden="true"> · </span>
+      Developers: run <code>python server.py</code>
+    </p>
   </section>
 
-  <div class="meter" aria-hidden="true"><i id="fill"></i></div>
+  <div id="dashboard">
+    <section class="network-card" aria-label="Connected Wi-Fi network">
+      <div class="network-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M2.5 9.2a14 14 0 0 1 19 0"/>
+          <path d="M6 12.8a9.2 9.2 0 0 1 12 0"/>
+          <path d="M9.4 16.3a4.5 4.5 0 0 1 5.2 0"/>
+          <circle cx="12" cy="19.6" r="1" fill="currentColor" stroke="none"/>
+        </svg>
+      </div>
+      <div class="network-text">
+        <span class="network-label">Connected Wi-Fi network</span>
+        <strong class="network-name" id="net">—</strong>
+      </div>
+      <span class="network-state" id="netState"><i></i><span id="netStateText">Waiting</span></span>
+    </section>
 
-  <section class="chart-card">
-    <header class="chart-head">
-      <span>Signal · last 60 seconds</span>
-      <span id="chartNow">—</span>
-    </header>
-    <canvas id="chart" aria-label="Signal strength over the last 60 seconds"></canvas>
-  </section>
+    <section class="readout">
+      <div class="hero">
+        <div class="quality"><i id="qdot"></i><span id="label">Waiting for signal</span></div>
+        <div class="dbm"><span class="num" id="dbm">—</span><span class="unit">dBm</span></div>
+        <div class="meta" id="meta">Reading adapter…</div>
+      </div>
+      <div class="side">
+        <div class="stat"><span>Best</span><b><span id="best">—</span><i>dBm</i></b></div>
+        <div class="stat"><span>Average · 10</span><b><span id="avg">—</span><i>dBm</i></b></div>
+        <div class="stat"><span>Channel</span><b id="channel">—</b></div>
+        <div class="stat"><span>Radio</span><b class="stat-text" id="radio">—</b></div>
+      </div>
+    </section>
 
-  <footer>
-    <span class="tip">Walk slowly, keep the laptop orientation the same. Closer to 0 dBm is better (-58 beats -80)</span>
+    <div class="meter" aria-hidden="true"><i id="fill"></i></div>
+
+    <section class="chart-card">
+      <header class="chart-head">
+        <span>RSSI · last 60 seconds</span>
+        <span id="chartNow">—</span>
+      </header>
+      <canvas id="chart" role="img" aria-label="Wi-Fi RSSI over the last 60 seconds"></canvas>
+    </section>
+  </div>
+
+  <footer id="footer">
+    <span class="tip">Walk slowly and keep the laptop orientation the same. Closer to 0 dBm is stronger (-58 beats -80). RSSI is radio signal, not internet speed.</span>
     <div class="status">
       <span id="status"></span>
-      <span class="live" id="live"><i></i>Live</span>
+      <span class="live" id="live"><i></i>Live · 5 Hz</span>
       <span><span id="clock">—</span> · sample <span id="count">0</span></span>
       <label class="switch">
         <input type="checkbox" id="beep">
@@ -225,9 +382,22 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const MAX = 300; // 0.2s * 300 = last 60s
-const samples = [];
-let best = null, beepCtx = null, total = 0;
+const STEP = 200;            // 5 readings per second
+const OFFLINE_RETRY = 1000;
+const WINDOW_MS = 60000;     // chart covers the last 60 s
+const LOCAL_PORT = 8765;
+const LOCAL_API = `http://127.0.0.1:${LOCAL_PORT}/api/stat`;
+const LOCAL_HOSTS = ['127.0.0.1', 'localhost'];
+const apiUrl =
+  location.protocol.startsWith('http') && location.port === String(LOCAL_PORT) && LOCAL_HOSTS.includes(location.hostname)
+    ? '/api/stat'
+    : LOCAL_API;
+const isHelperPage = apiUrl === '/api/stat';
+
+const app = $('app'), dashboard = $('dashboard'), setup = $('setup'), footer = $('footer');
+const samples = [];          // { at, rssi }
+let best = null, beepCtx = null, total = 0, sessionKey = null;
+let timer = null, live = false, nextPoll = 0;
 
 function quality(rssi) {
   if (rssi >= -50) return ['Excellent', '#5fd38d'];
@@ -264,7 +434,6 @@ function draw() {
   const left = 42, right = 14, top = 12, bottom = 22;
   const pw = W - left - right, ph = H - top - bottom;
   const lo = -95, hi = -35;
-  const xOf = i => left + (i / (MAX - 1)) * pw;
   const yOf = v => top + (hi - Math.min(hi, Math.max(lo, v))) / (hi - lo) * ph;
 
   // horizontal grid + dBm labels
@@ -283,8 +452,7 @@ function draw() {
   // vertical time grid: -60s .. now, every 15s
   ctx.textAlign = 'center';
   ctx.textBaseline = 'alphabetic';
-  const ticks = [0, 15, 30, 45, 60];
-  for (const s of ticks) {
+  for (const s of [0, 15, 30, 45, 60]) {
     const x = left + (1 - s / 60) * pw;
     ctx.strokeStyle = 'rgba(233,238,243,0.05)';
     ctx.beginPath(); ctx.moveTo(Math.round(x) + 0.5, top); ctx.lineTo(Math.round(x) + 0.5, top + ph); ctx.stroke();
@@ -292,68 +460,132 @@ function draw() {
     ctx.fillText(s === 0 ? 'now' : `-${s}s`, x, H - 6);
   }
 
-  if (samples.length < 2) return;
+  if (!samples.length) return;
+  const lastAt = samples[samples.length - 1].at;
+  const xOf = at => left + (1 - Math.max(0, lastAt - at) / WINDOW_MS) * pw;
 
-  const off = MAX - samples.length;
   ctx.save();
   ctx.beginPath(); ctx.rect(left, top, pw, ph); ctx.clip();
 
-  // subtle area
-  ctx.beginPath();
-  samples.forEach((v, i) => i ? ctx.lineTo(xOf(off + i), yOf(v)) : ctx.moveTo(xOf(off + i), yOf(v)));
-  ctx.lineTo(xOf(MAX - 1), top + ph);
-  ctx.lineTo(xOf(off), top + ph);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(95,211,141,0.07)';
-  ctx.fill();
+  if (samples.length >= 2) {
+    // subtle area
+    ctx.beginPath();
+    samples.forEach((p, i) => i ? ctx.lineTo(xOf(p.at), yOf(p.rssi)) : ctx.moveTo(xOf(p.at), yOf(p.rssi)));
+    ctx.lineTo(xOf(lastAt), top + ph);
+    ctx.lineTo(xOf(samples[0].at), top + ph);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(95,211,141,0.07)';
+    ctx.fill();
 
-  // trace
-  ctx.beginPath();
-  samples.forEach((v, i) => i ? ctx.lineTo(xOf(off + i), yOf(v)) : ctx.moveTo(xOf(off + i), yOf(v)));
-  ctx.lineWidth = 2;
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#5fd38d';
-  ctx.stroke();
+    // trace
+    ctx.beginPath();
+    samples.forEach((p, i) => i ? ctx.lineTo(xOf(p.at), yOf(p.rssi)) : ctx.moveTo(xOf(p.at), yOf(p.rssi)));
+    ctx.lineWidth = 2;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#5fd38d';
+    ctx.stroke();
+  }
   ctx.restore();
 
   // head dot
   const last = samples[samples.length - 1];
-  const hx = xOf(MAX - 1), hy = yOf(last);
+  const hx = xOf(last.at), hy = yOf(last.rssi);
   ctx.fillStyle = '#0d1013';
   ctx.beginPath(); ctx.arc(hx, hy, 5.5, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#5fd38d';
   ctx.beginPath(); ctx.arc(hx, hy, 3.5, 0, Math.PI * 2); ctx.fill();
 }
 
+function resetSession(key) {
+  sessionKey = key;
+  samples.length = 0;
+  best = null;
+  total = 0;
+  $('best').textContent = '—';
+  $('avg').textContent = '—';
+  $('count').textContent = '0';
+}
+
+function setLive(ok, msg) {
+  $('live').classList.toggle('stale', !ok);
+  $('status').textContent = ok ? '' : (msg || '');
+}
+
+function setBadge(ok, text) {
+  $('scanRate').classList.toggle('stale', !ok);
+  $('scanRateText').textContent = text;
+}
+
+function showSetup() {
+  if (app.dataset.mode !== 'setup') {
+    app.dataset.mode = 'setup';
+    setup.hidden = false;
+    dashboard.hidden = true;
+    footer.hidden = true;
+  }
+  setBadge(false, 'Helper offline');
+  $('retryBtn').textContent = 'Try again';
+}
+
+function showDashboard() {
+  if (app.dataset.mode !== 'live') {
+    app.dataset.mode = 'live';
+    setup.hidden = true;
+    dashboard.hidden = false;
+    footer.hidden = false;
+  }
+  setBadge(true, '0.2 s scan');
+}
+
 function render(s) {
-  $('clock').textContent = new Date().toTimeString().slice(0, 8);
+  const connected = Boolean(s.connected) && s.rssi != null;
+  const key = connected ? (s.ssid || 'Hidden network') : 'offline';
+  if (key !== sessionKey) resetSession(key);
+
+  $('clock').textContent = s.sampled_at ? new Date(s.sampled_at).toTimeString().slice(0, 8) : '—';
   $('count').textContent = ++total;
 
-  if (!s.connected || s.rssi == null) {
+  if (!connected) {
     $('dbm').textContent = '—';
     $('dbm').style.color = 'var(--text)';
-    $('label').textContent = 'Not connected';
+    $('label').textContent = s.error ? 'Wi-Fi unavailable' : 'Not connected';
     $('qdot').style.background = 'var(--mut)';
-    $('net').textContent = '—';
-    $('meta').textContent = 'No Wi-Fi connection on this adapter';
+    $('net').textContent = 'Not connected';
+    $('net').title = '';
+    $('netState').classList.add('off');
+    $('netStateText').textContent = 'Offline';
+    $('meta').textContent = s.error || 'Connect this PC to Wi-Fi to start scanning';
+    $('meta').title = s.error || '';
     $('fill').style.width = '0%';
+    $('channel').textContent = '—';
+    $('radio').textContent = '—';
     $('chartNow').textContent = '—';
     draw();
     return;
   }
 
-  samples.push(s.rssi);
-  if (samples.length > MAX) samples.shift();
+  const at = s.sampled_at || Date.now();
+  const last = samples[samples.length - 1];
+  if (!last || last.at !== at) samples.push({ at, rssi: s.rssi });
+  else last.rssi = s.rssi;
+  while (samples.length && (samples.length > 320 || samples[0].at < at - WINDOW_MS)) samples.shift();
 
   const [name, color] = quality(s.rssi);
   $('dbm').textContent = s.rssi;
   $('dbm').style.color = color;
   $('label').textContent = name;
   $('qdot').style.background = color;
-  $('net').textContent = s.ssid || '—';
-  $('meta').textContent =
-    `${s.band || '?'} · channel ${s.channel ?? '?'} · ${s.radio || '?'} · ${s.signal ?? '?'}% signal`;
+
+  const ssid = s.ssid || 'Hidden network';
+  $('net').textContent = ssid;
+  $('net').title = ssid;
+  $('netState').classList.remove('off');
+  $('netStateText').textContent = 'Connected';
+
+  const metaText = s.adapter || `${s.radio || 'Wi-Fi'} · channel ${s.channel ?? '—'}`;
+  $('meta').textContent = metaText;
+  $('meta').title = metaText;
 
   const pct = Math.min(100, Math.max(0, ((s.rssi + 95) / 60) * 100));
   $('fill').style.width = pct + '%';
@@ -362,31 +594,72 @@ function render(s) {
   best = best == null ? s.rssi : Math.max(best, s.rssi);
   $('best').textContent = best;
   const last10 = samples.slice(-10);
-  $('avg').textContent = Math.round(last10.reduce((a, b) => a + b, 0) / last10.length);
-  $('rx').textContent = s.rx ?? '—';
-  $('tx').textContent = s.tx ?? '—';
-  $('chartNow').textContent = `${s.rssi} dBm · ${s.signal ?? '?'}%`;
+  $('avg').textContent = Math.round(last10.reduce((a, p) => a + p.rssi, 0) / last10.length);
+  $('channel').textContent = s.channel ?? '—';
+  $('radio').textContent = s.radio || '—';
+  $('chartNow').textContent = `${s.rssi} dBm`;
+  $('chart').setAttribute('aria-label', `Wi-Fi RSSI over the last 60 seconds. Now ${s.rssi} dBm on ${ssid}.`);
   beep(s.rssi);
   draw();
 }
 
-function setLive(ok, msg) {
-  $('live').classList.toggle('stale', !ok);
-  $('status').textContent = ok ? '' : (msg || '');
+function handleOffline() {
+  if (isHelperPage) {
+    setBadge(false, 'Helper offline');
+    setLive(false, 'Helper not reachable — is the server still running?');
+    return;
+  }
+  showSetup();
+  setLive(false);
+}
+
+function schedule(ms) {
+  clearTimeout(timer);
+  timer = setTimeout(loop, Math.max(0, ms));
 }
 
 async function loop() {
+  const started = performance.now();
+  if (!live) nextPoll = started;
+
+  let reading = null;
   try {
-    const r = await fetch('/api/stat', { cache: 'no-store' });
-    render(await r.json());
-    setLive(true);
+    const res = await fetch(apiUrl, { cache: 'no-store', mode: 'cors' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+    if (data && typeof data === 'object' && 'connected' in data) reading = data;
   } catch (e) {
-    setLive(false, 'Server not reachable — is server.py running?');
+    reading = null;
   }
-  setTimeout(loop, 200);
+
+  if (reading) {
+    const wasLive = live;
+    live = true;
+    if (!wasLive) nextPoll = started;
+    showDashboard();
+    render(reading);
+    const fresh = !(reading.age_ms > 1200);
+    setLive(fresh, fresh ? '' : 'Helper stopped updating');
+
+    nextPoll += STEP;
+    const now = performance.now();
+    if (now - nextPoll > STEP * 2) nextPoll = now + STEP;
+    schedule(nextPoll - performance.now());
+  } else {
+    live = false;
+    handleOffline();
+    schedule(OFFLINE_RETRY);
+  }
 }
 
+$('retryBtn').addEventListener('click', () => {
+  $('retryBtn').textContent = 'Looking…';
+  clearTimeout(timer);
+  loop();
+});
+
 window.addEventListener('resize', draw);
+window.addEventListener('pagehide', () => clearTimeout(timer));
 draw();
 loop();
 </script>
